@@ -5,7 +5,7 @@ from ui.chat import render_chat_page
 from ui.translate import render_translate_page
 
 st.set_page_config(
-    page_title="Research Paper Translator",
+    page_title="ResearchFlow",
     page_icon="📄",
     layout="wide",
     initial_sidebar_state="expanded"
@@ -19,8 +19,8 @@ if "chat_history" not in st.session_state:
     st.session_state.chat_history = []
 
 # Header
-st.title(" Research Paper Translator")
-st.caption("Powered by Ollama + ChromaDB + LangChain — 100% local, 100% private")
+st.title("ResearchFlow")
+st.caption("AI-powered research paper discovery, analysis and translation")
 
 # Welcome banner — only show if no papers loaded
 if not st.session_state.processed_papers:

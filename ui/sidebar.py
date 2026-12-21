@@ -78,7 +78,7 @@ def render_sidebar():
                 pass
 
         st.divider()
-        st.caption("Research Paper Translator v1.0")
+        st.caption("ResearchFlow")
         st.caption("Powered by Groq + ChromaDB")
 
     return {
