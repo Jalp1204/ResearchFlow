@@ -3,10 +3,15 @@ from core.arxiv_client import ArxivClient
 
 
 def get_arxiv_client():
-    """Get or create ArxivClient from session state."""
+    embedder = st.session_state.get("embedder")
+
     if "arxiv_client" not in st.session_state:
-        embedder = st.session_state.get("embedder", None)
-        st.session_state.arxiv_client = ArxivClient(embedder=embedder)
+        st.session_state.arxiv_client = ArxivClient(
+            embedder=embedder
+        )
+    else:
+        st.session_state.arxiv_client.embedder = embedder
+
     return st.session_state.arxiv_client
 
 
