@@ -2,25 +2,17 @@ import streamlit as st
 
 def render_sidebar():
     with st.sidebar:
-        st.title(" Settings")
+        st.subheader("Workspace settings")
         st.divider()
 
         # Model selection
-        st.subheader(" Model")
         model = st.selectbox(
             "Groq Model",
-            options=[
-                "llama-3.3-70b-versatile",
-                "llama-3.1-8b-instant",
-                "openai/gpt-oss-120b",
-                "openai/gpt-oss-20b",
-                "gemma2-9b-it"
-            ],
+            options=["openai/gpt-oss-20b", "openai/gpt-oss-120b"],
             index=0
         )
 
         # Language selection
-        st.subheader(" Translation Language")
         language = st.selectbox(
             "Target Language",
             options=[
@@ -32,7 +24,7 @@ def render_sidebar():
         )
 
         # Retrieval settings
-        st.subheader("RAG Settings")
+        st.subheader("Retrieval")
         n_results = st.slider(
             "Chunks to retrieve",
             min_value=2,
@@ -52,32 +44,13 @@ def render_sidebar():
 
         st.divider()
 
-        # Uploaded papers list
-        st.subheader(" Loaded Papers")
-        if "processed_papers" in st.session_state and st.session_state.processed_papers:
-            for paper in st.session_state.processed_papers:
-                st.success(f" {paper}")
-        else:
-            st.info("No papers loaded yet")
+        papers = st.session_state.get("processed_papers", [])
+        st.subheader(f"Session papers · {len(papers)}")
+        for paper in papers:
+            st.text(paper)
+        if not papers:
+            st.caption("Upload a PDF in Library or import one from Discover.")
 
-        st.divider()
-
-        # Live stats
-        st.subheader(" Stats")
-        if "processed_papers" in st.session_state:
-            st.metric("Papers Loaded", len(st.session_state.processed_papers))
-
-        if "chat_history" in st.session_state:
-            st.metric("Messages Exchanged", len(st.session_state.chat_history))
-
-        if "vector_store" in st.session_state:
-            try:
-                count = st.session_state.vector_store.get_collection_count("research_papers")
-                st.metric("Chunks in DB", count)
-            except:
-                pass
-
-        st.divider()
         st.caption("ResearchFlow")
         st.caption("Powered by Groq + ChromaDB")
 

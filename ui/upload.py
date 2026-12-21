@@ -5,12 +5,11 @@ from core.pdf_loader import PDFLoader
 from core.chunker import Chunker
 from core.embedder import Embedder
 from core.vector_store import VectorStore
-from ui.discover import render_discover_section
 
 
 def render_upload_page(settings: dict):
-    st.header(" Upload Research Paper")
-    st.write("Upload a PDF research paper to begin translating and asking questions.")
+    st.header("Add a paper")
+    st.write("Choose a text-based PDF, then select Process Paper.")
 
     uploaded_file = st.file_uploader(
         "Choose a PDF file",
@@ -44,39 +43,11 @@ def render_upload_page(settings: dict):
             5. **Simplify** complex academic text into plain English
             """)
 
-    # Database management section
-    st.divider()
-    st.subheader(" Database Management")
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-        if st.button(" Clear All Papers", use_container_width=True):
-            try:
-                if "vector_store" in st.session_state:
-                    st.session_state.vector_store.delete_collection("research_papers")
-                st.session_state.processed_papers = []
-                st.session_state.chat_history = []
-                st.session_state.papers_text = {}
-                keys_to_delete = [k for k in st.session_state if k.startswith("pipeline_")]
-                for key in keys_to_delete:
-                    del st.session_state[key]
-                st.success(" Database cleared!")
-                st.rerun()
-            except Exception as e:
-                st.error(f"Error clearing: {str(e)}")
-
-    with col2:
-        count = 0
-        if "vector_store" in st.session_state:
-            try:
-                count = st.session_state.vector_store.get_collection_count("research_papers")
-            except:
-                pass
-        st.metric("Chunks in database", count)
-
-    # Discover section (arXiv search + recommendations)
-    render_discover_section()
+    with st.expander("Session controls"):
+        st.caption("Reset removes this session’s selections and messages. Indexed data stays on disk.")
+        if st.button("Reset session"):
+            st.session_state.clear()
+            st.rerun()
 
 
 def _process_pdf(uploaded_file, settings: dict):
