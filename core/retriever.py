@@ -13,7 +13,8 @@ class Retriever:
         embedder: Embedder,
         vector_store: VectorStore,
         collection_name: str = "research_papers",
-        n_results: int = 5
+        n_results: int = 5,
+        document_id: str | None = None
     ):
         """
         embedder: your Embedder instance (from Day 4)
@@ -25,6 +26,7 @@ class Retriever:
         self.vector_store = vector_store
         self.collection_name = collection_name
         self.n_results = n_results
+        self.document_id = document_id
 
     def retrieve(self, query: str) -> list[dict]:
         """
@@ -45,7 +47,8 @@ class Retriever:
         results = self.vector_store.search(
             collection_name=self.collection_name,
             query_embedding=query_embedding,
-            n_results=self.n_results
+            n_results=self.n_results,
+            document_id=self.document_id
         )
 
         return results

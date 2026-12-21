@@ -65,7 +65,8 @@ class VectorStore:
         self,
         collection_name: str,
         query_embedding: list[float],
-        n_results: int = 5
+        n_results: int = 5,
+        document_id: str | None = None
     ) -> list[dict]:
         """
         Given a query embedding, finds the most similar chunks.
@@ -75,6 +76,7 @@ class VectorStore:
 
         results = collection.query(
             query_embeddings=[query_embedding],
+            where={"document_id": document_id} if document_id else None,
             n_results=n_results,
             include=["documents", "metadatas", "distances"]
         )

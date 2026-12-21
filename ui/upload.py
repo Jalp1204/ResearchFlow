@@ -131,13 +131,18 @@ def _process_pdf(uploaded_file, settings: dict):
             st.session_state.vector_store = VectorStore()
 
         store = st.session_state.vector_store
+        # Isolate this import even if an older PDF has the same filename.
+        from uuid import uuid4
+        document_id = uuid4().hex
         store.add_chunks(
             collection_name="research_papers",
-            ids=chunker.get_ids_only(),
+            ids=[f"{document_id}:{i}" for i in range(len(embeddings))],
             embeddings=embeddings,
             texts=chunker.get_texts_only(),
-            metadatas=chunker.get_metadatas_only()
+            metadatas=[dict(m, document_id=document_id)
+                       for m in chunker.get_metadatas_only()]
         )
+        st.session_state.setdefault("document_ids", {})[uploaded_file.name] = document_id
 
         status.write(f"Stored {chunk_count} chunks in ChromaDB")
         progress.progress(95)
