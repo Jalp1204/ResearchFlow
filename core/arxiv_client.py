@@ -25,7 +25,47 @@ class ArxivClient:
         self.client = arxiv.Client()
         self.embedder = embedder
 
-    def search(self, query: str, max_results: int = 10) -> list[dict]:
+    def find_papers(self, query: str, author: str = "", limit: int = 10):
+        """Route interactive searches separately from recommendation queries."""
+        query = " ".join(query.split())
+        author = " ".join(author.replace('"', ' ').split())
+        if not query:
+            return []
+        match = re.fullmatch(
+            r"(?:(?:https?://)?(?:www\.)?arxiv\.org/(?:abs|pdf|html)/|arxiv:\s*)?"
+            r"(\d{4}\.\d{4,5}(?:v\d+)?)(?:\.pdf)?/?(?:[?#].*)?", query, re.I)
+        if match:
+            rows = self.search("", max_results=1, paper_id=match[1].lower())
+            return [row for row in rows if not author or any(
+                author.casefold() in str(a).casefold() for a in row["paper_obj"].authors)]
+        if query.lower().startswith(("http:", "https:", "arxiv:")):
+            raise ValueError("Use an arXiv link or an ID such as 1706.03762.")
+
+        def filtered(expr):
+            return f'({expr}) AND au:"{author}"' if author else expr
+
+        if re.search(r'(?i)\b(?:ti|au|abs|cat|all|co|jr|rn|id):', query):
+            return self.search(filtered(query), max_results=limit)
+
+        title = " ".join(query.replace('"', ' ').split())
+        if not title:
+            return []
+        rows = self.search(filtered(f'ti:"{title}"'), max_results=limit)
+        def exact(row):
+            return " ".join(row["title"].split()).casefold() == title.casefold()
+        if any(map(exact, rows)):
+            return sorted(rows, key=lambda row: not exact(row))[:limit]
+
+        words = [w for w in re.findall(r"\w+", title.lower())
+                 if w not in ENGLISH_STOP_WORDS][:6]
+        if words and len(rows) < limit:
+            expression = " AND ".join(f'all:"{w}"' for w in dict.fromkeys(words))
+            extra = self.search(filtered(expression), max_results=limit)
+            seen = {row["arxiv_id"] for row in rows}
+            rows.extend(row for row in extra if row["arxiv_id"] not in seen)
+        return rows[:limit]
+
+    def search(self, query: str, max_results: int = 10, *, paper_id=None) -> list[dict]:
         """
         Searches arXiv for papers matching the query.
         Returns list of paper dicts with metadata.
@@ -34,6 +74,7 @@ class ArxivClient:
 
         search = arxiv.Search(
             query=query,
+            id_list=[paper_id] if paper_id else [],
             max_results=max_results,
             sort_by=arxiv.SortCriterion.Relevance
         )

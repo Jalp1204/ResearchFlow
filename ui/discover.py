@@ -194,17 +194,25 @@ def render_search_section():
     with col1:
         query = st.text_input(
             "Search query",
-            placeholder="e.g. transformer attention mechanism, BERT language model...",
+            placeholder="Paper title, keywords, arXiv ID or link",
             label_visibility="collapsed"
         )
     with col2:
         search_btn = st.button("Search", use_container_width=True, type="primary")
 
-    if search_btn and query.strip():
+    with st.expander("Filter by author"):
+        author = st.text_input("Author name (optional)", placeholder="Vaswani")
+    if search_btn:
+        st.session_state["search_results"] = []
+        if not query.strip():
+            st.info("Enter a title, topic or arXiv ID.")
+            return
         with st.spinner(f"Searching arXiv for '{query}'..."):
             try:
                 client = get_arxiv_client()
-                results = client.search(query, max_results=10)
+                results = client.find_papers(query, author)
+                if not results:
+                    st.info("No matches. Try fewer keywords or remove the author filter.")
                 st.session_state["search_results"] = results
                 st.session_state["last_query"] = query
             except Exception as e:
