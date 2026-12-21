@@ -165,6 +165,8 @@ def _import_paper(paper: dict):
             "characters": len(clean_text),
             "source_name": source_name,
             "title": paper["title"],
+            "abstract": paper.get("abstract", ""),
+            "arxiv_id": paper["arxiv_id"],
             "authors": paper["authors"]
         }
 
@@ -235,42 +237,52 @@ def render_recommendations_section():
         format_func=lambda x: st.session_state.get("papers_metadata", {}).get(x, {}).get("title", x)
     )
 
+    meta = st.session_state.get("papers_metadata", {}).get(selected_paper, {})
+    text = st.session_state.get("papers_text", {}).get(selected_paper, "")
+    client = get_arxiv_client()
+    abstract = meta.get("abstract") or client.abstract_text(text)
+    if not abstract:
+        st.warning("Import the paper again to provide text for ranking.")
+        return
+    doc = st.session_state.get("document_ids", {}).get(selected_paper, selected_paper)
+    automatic = client.extract_keywords(abstract) or client.extract_keywords(meta.get("title", ""))
+    with st.expander("Advanced search", expanded=not bool(automatic)):
+        override = st.text_input("Custom arXiv query (optional)", key=f"rec_override_{doc}",
+                                 placeholder="Leave blank to use the suggested query")
+        if automatic:
+            st.caption("Suggested query")
+            st.code(automatic, language=None)
+    query = override.strip() or automatic
+    if not query:
+        st.info("No topic words found. Enter a topic in Advanced search.")
+        return
+    selection = (doc, query.strip())
     if st.button("Find Similar Papers", use_container_width=True, type="primary"):
-        papers_text = st.session_state.get("papers_text", {})
-
-        if selected_paper not in papers_text:
-            st.warning("Paper text not available for recommendations. Try importing via arXiv search.")
-            return
-
-        paper_text = papers_text[selected_paper]
-
-        with st.spinner("Finding similar papers on arXiv... (30-60 seconds)"):
+        st.session_state.pop("recommendations", None)
+        with st.spinner("Searching arXiv and ranking abstracts…"):
             try:
-                client = get_arxiv_client()
-                keywords = client.extract_keywords(paper_text)
-                st.caption(f"Searching with keywords: {keywords[:80]}...")
-
                 recommendations = client.get_recommendations(
-                    uploaded_paper_text=paper_text,
-                    query_keywords=keywords,
+                    uploaded_paper_text=abstract,
+                    query_keywords=query.strip(),
                     top_n=5,
-                    candidate_pool=20
+                    candidate_pool=50,
+                    source_title=meta.get("title", ""),
+                    source_id=meta.get("arxiv_id", "")
                 )
-
                 st.session_state["recommendations"] = recommendations
                 st.session_state["rec_based_on"] = selected_paper
-
+                st.session_state["rec_selection"] = selection
+                if not recommendations:
+                    st.info("No matches. Try a broader query.")
             except Exception as e:
-                st.error(f"Recommendation failed: {str(e)}")
-                st.info("Make sure you have internet connection.")
+                st.error(f"Recommendation failed: {e}")
 
-    # Display recommendations
-    if "recommendations" in st.session_state and st.session_state.recommendations:
+    if st.session_state.get("rec_selection") == selection and st.session_state.get("recommendations"):
         recs = st.session_state.recommendations
         based_on = st.session_state.get("rec_based_on", "")
         based_on_title = st.session_state.get("papers_metadata", {}).get(based_on, {}).get("title", based_on)
 
-        st.write(f"**Top 5 papers similar to:** {based_on_title[:60]}")
+        st.write(f"**Papers similar to:** {based_on_title[:60]}")
         st.divider()
 
         for paper in recs:

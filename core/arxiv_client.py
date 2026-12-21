@@ -1,3 +1,6 @@
+import re
+from collections import Counter
+from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
 import arxiv
 import httpx
 import tempfile
@@ -83,7 +86,9 @@ class ArxivClient:
         uploaded_paper_text: str,
         query_keywords: str,
         top_n: int = 5,
-        candidate_pool: int = 20
+        candidate_pool: int = 20,
+        source_title: str = "",
+        source_id: str = ""
     ) -> list[dict]:
         """
         Recommends papers similar to the uploaded paper.
@@ -105,22 +110,26 @@ class ArxivClient:
 
         print(f"Finding recommendations for uploaded paper...")
 
-        # Step 1: Search arXiv for candidate papers
-        candidates = self.search(query_keywords, max_results=candidate_pool)
-
-        if not candidates:
+        if not query_keywords.strip():
+            raise ValueError("Enter a topic query first.")
+        candidates = []
+        seen = set()
+        normalize = lambda value: re.sub(r"[^a-z0-9]", "", value.lower())
+        base_id = lambda value: re.sub(r"v[0-9]+$", "", value)
+        for item in self.search(query_keywords, max_results=candidate_pool):
+            title = normalize(item["title"])
+            if (title in seen or (source_title and title == normalize(source_title))
+                    or (source_id and base_id(item["arxiv_id"]) == base_id(source_id))):
+                continue
+            seen.add(title)
+            candidates.append(item)
+        if not candidates or top_n < 1:
             return []
 
-        # Step 2: Embed the uploaded paper
-        # Use first 2000 chars (intro/abstract) — most representative
-        paper_snippet = uploaded_paper_text[:2000]
         paper_embedding = np.array(
-            self.embedder.embed_single(paper_snippet)
+            self.embedder.embed_single(source_title + " " + uploaded_paper_text[:2000])
         ).reshape(1, -1)
-
-        # Step 3: Embed all candidate abstracts
-        print(f"Embedding {len(candidates)} candidate abstracts...")
-        abstracts = [c["abstract"] for c in candidates]
+        abstracts = [c["title"] + " " + c["abstract"] for c in candidates]
         candidate_embeddings = np.array(
             self.embedder.embed_texts(abstracts)
         )
@@ -142,21 +151,21 @@ class ArxivClient:
         print(f"Top recommendation: {recommendations[0]['title'][:50]} ({recommendations[0]['similarity_pct']}%)")
         return recommendations
 
+    @staticmethod
+    def abstract_text(text):
+        # Older imports only have extracted PDF text.
+        parts = re.split(r"(?i)\babstract\b", text[:6000], maxsplit=1)
+        body = re.split(r"(?i)\bintroduction\b", parts[-1], maxsplit=1)[0]
+        return body.strip()[:2000] or text[:2000]
+
     def extract_keywords(self, text: str) -> str:
-        """
-        Extracts simple keywords from paper text for arXiv search.
-        Takes first 500 chars (title + abstract area) and cleans it up.
-        """
-        # Take just the beginning — title and abstract
-        snippet = text[:500]
-
-        # Remove page markers we added
-        snippet = snippet.replace("--- PAGE 1 ---", "")
-        snippet = snippet.replace("--- PAGE 2 ---", "")
-
-        # Take first 2 lines that aren't empty (usually title area)
-        lines = [l.strip() for l in snippet.split("\n") if l.strip()]
-        keywords = " ".join(lines[:3])
-
-        # Trim to reasonable search query length
-        return keywords[:150]
+        """Propose an editable query requiring two topical terms."""
+        ignore = ENGLISH_STOP_WORDS.union(
+            "paper propose proposed method results using based model models show page".split()
+        )
+        words = re.findall(r"[a-z][a-z-]{3,}", text.lower())
+        terms = [w for w, _ in Counter(w for w in words if w not in ignore).most_common(5)]
+        fields = [f'(ti:"{w}" OR abs:"{w}")' for w in terms]
+        if len(fields) < 2:
+            return "".join(fields)
+        return fields[0] + " AND (" + " OR ".join(fields[1:]) + ")"
